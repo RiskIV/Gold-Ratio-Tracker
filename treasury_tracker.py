@@ -7,7 +7,7 @@ import openpyxl
 import matplotlib.pyplot as plt
 
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-آیدی کانال تلگرام جدید (عدد منفی مثل -1001234567890)
+# آیدی کانال تلگرام جدید (عدد منفی مثل -1001234567890) از طریق GitHub Secrets خوانده می‌شود
 TREASURY_CHANNEL_ID = os.environ.get("TREASURY_CHANNEL_ID", "").strip()
 
 EXCEL_FILE = "US_Treasury_10Y_2Y_Tracker.xlsx"
