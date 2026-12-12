@@ -2,7 +2,7 @@ name: US Treasury 10Y-2Y Channel Report
 
 on:
   schedule:
-    - cron: '0 7,15 * * *'
+    - cron: '30 6 * * *'
   workflow_dispatch:
 
 permissions:
