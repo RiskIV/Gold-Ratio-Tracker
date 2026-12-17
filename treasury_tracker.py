@@ -239,7 +239,7 @@ def update_excel(
 
 
 def generate_chart(path: str, output_img: str) -> str | None:
-    """تولید نمودار روند Ratio 10Y/2Y (با برجسته‌سازی قرمز زیر ۱) و بازده‌ها از اکسل."""
+    """تولید نمودار زوم‌شده نسبت 10Y/2Y و بازده‌ها برای نمایش واضح تغییرات."""
     if not os.path.exists(path):
         return None
 
@@ -276,23 +276,49 @@ def generate_chart(path: str, output_img: str) -> str | None:
 
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 7.5), sharex=True)
 
-    # پنل بالا: نسبت 10Y/2Y و خط آستانه 1.00
-    ax1.plot(labels, ratio_vals, color="#1D4ED8", linewidth=2, label="Ratio 10Y / 2Y")
-    ax1.axhline(1.0, color="#D92D20", linestyle="--", linewidth=1.6, label="Threshold = 1.00 (Contraction/Recession)")
+    # پنل بالا: نسبت 10Y/2Y با زوم هوشمند روی بازه واقعی تغییرات
+    ax1.plot(labels, ratio_vals, marker="o", markersize=4, color="#1D4ED8", linewidth=2, label="Ratio 10Y / 2Y")
+
+    r_min, r_max = min(ratio_vals), max(ratio_vals)
+    r_pad = max((r_max - r_min) * 0.25, 0.01)
+    y1_low, y1_high = r_min - r_pad, r_max + r_pad
+    if y1_low <= 1.0 <= y1_high:
+        ax1.axhline(1.0, color="#D92D20", linestyle="--", linewidth=1.6, label="Threshold = 1.00")
+    ax1.set_ylim(y1_low, y1_high)
+    ax1.yaxis.set_major_formatter(plt.FormatStrFormatter("%.4f"))
 
     red_x = [lbl for lbl, r in zip(labels, ratio_vals) if r < 1.0]
     red_y = [r for r in ratio_vals if r < 1.0]
     if red_x:
         ax1.scatter(red_x, red_y, color="#D92D20", s=55, zorder=5, label="Below 1.00 (Red Alert)")
 
-    ax1.set_title("U.S. Treasury 10Y/2Y Ratio & Yields")
+    # نمایش عدد دقیق روی آخرین نقطه
+    ax1.annotate(
+        f"{ratio_vals[-1]:.4f}",
+        xy=(len(labels) - 1, ratio_vals[-1]),
+        xytext=(0, 8),
+        textcoords="offset points",
+        ha="center",
+        fontsize=8.5,
+        fontweight="bold",
+        color="#D92D20" if ratio_vals[-1] < 1.0 else "#1D4ED8",
+    )
+
+    ax1.set_title("U.S. Treasury 10Y/2Y Ratio (Zoomed) & Yields")
     ax1.set_ylabel("Ratio (10Y / 2Y)")
     ax1.grid(True, alpha=0.3)
     ax1.legend(loc="best", fontsize=8)
 
-    # پنل پایین: بازده 10 ساله و 2 ساله
-    ax2.plot(labels, y10_vals, marker="o", linewidth=1.8, label="US 10Y (%)")
-    ax2.plot(labels, y2_vals, marker="s", linewidth=1.8, label="US 2Y (%)")
+    # پنل پایین: بازده 10 ساله و 2 ساله با زوم روی بازه واقعی نرخ‌ها
+    ax2.plot(labels, y10_vals, marker="o", markersize=4, linewidth=1.8, label="US 10Y (%)")
+    ax2.plot(labels, y2_vals, marker="s", markersize=4, linewidth=1.8, label="US 2Y (%)")
+
+    y_all = y10_vals + y2_vals
+    y_min, y_max = min(y_all), max(y_all)
+    y_pad = max((y_max - y_min) * 0.25, 0.05)
+    ax2.set_ylim(y_min - y_pad, y_max + y_pad)
+    ax2.yaxis.set_major_formatter(plt.FormatStrFormatter("%.2f%%"))
+
     ax2.set_xlabel("Timestamp (UTC)")
     ax2.set_ylabel("Yield (%)")
     ax2.grid(True, alpha=0.3)
@@ -314,7 +340,6 @@ def send_telegram_message(text: str) -> None:
     }
     resp = requests.post(url, json=payload, timeout=20)
     if resp.status_code != 200:
-        # fallback بدون parse_mode در صورت بروز مشکل کاراکترهای Markdown
         fallback_payload = {
             "chat_id": TREASURY_CHANNEL_ID,
             "text": text.replace("*", ""),
