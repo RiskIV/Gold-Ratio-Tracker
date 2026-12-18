@@ -37,6 +37,13 @@ def _parse_float(value) -> float | None:
     return num if 0 < num < 50 else None
 
 
+def _is_valid_date_str(val) -> bool:
+    if not val:
+        return False
+    s = str(val).strip()
+    return bool(re.match(r"^\d{4}-\d{2}-\d{2}", s))
+
+
 def fetch_cnbc_yield(symbol: str) -> float | None:
     """دریافت بازده لحظه‌ای US10Y یا US2Y از CNBC (ابتدا JSON API و سپس HTML)."""
     quote_url = (
@@ -168,7 +175,7 @@ def ensure_workbook(path: str) -> openpyxl.Workbook:
     else:
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = "US10Y_US2Y"
+        ws.title = "Treasury_Dashboard"
         headers = [
             "Timestamp (UTC)",
             "Date (UTC)",
@@ -201,7 +208,7 @@ def update_excel(
 ) -> tuple[float, float, str, bool]:
     """ثبت رکورد جدید بدون ایجاد ردیف تکراری یکسان و بازگرداندن (spread, ratio, status, added)."""
     wb = ensure_workbook(path)
-    ws = wb.active
+    ws = wb["Treasury_Dashboard"] if "Treasury_Dashboard" in wb.sheetnames else wb.active
 
     spread = round(us10y - us2y, 4)
     ratio = round(us10y / us2y, 4) if us2y != 0 else 0.0
@@ -213,7 +220,7 @@ def update_excel(
 
     is_duplicate = False
     for row in ws.iter_rows(min_row=2, values_only=True):
-        if not row or len(row) < 6:
+        if not row or len(row) < 5 or not _is_valid_date_str(row[0]):
             continue
         prev_date = str(row[1] or "").strip()
         prev_10y = _parse_float(row[2])
@@ -238,13 +245,6 @@ def update_excel(
     return spread, ratio, status, (not is_duplicate)
 
 
-def _is_valid_date_str(val) -> bool:
-    if not val:
-        return False
-    s = str(val).strip()
-    return bool(re.match(r"^\d{4}-\d{2}-\d{2}", s))
-
-
 def generate_chart(path: str, output_img: str) -> str | None:
     """تولید نمودار زوم‌شده نسبت 10Y/2Y و بازده‌ها فقط از ردیف‌های داده‌ای معتبر."""
     if not os.path.exists(path):
@@ -259,21 +259,20 @@ def generate_chart(path: str, output_img: str) -> str | None:
     ratio_vals = []
 
     for row in ws.iter_rows(min_row=2, values_only=True):
-        if not row or len(row) < 7:
+        if not row or len(row) < 4:
             continue
-        # فقط ردیف‌هایی که Timestamp معتبر دارند (حذف ردیف‌های راهنمای متنی)
         if not _is_valid_date_str(row[0]):
             continue
 
         ts = str(row[0]).strip()[:16]
         v10 = _parse_float(row[2])
         v2 = _parse_float(row[3])
-        rt = _parse_float(row[6])
 
         if v10 is None or v2 is None or v2 == 0:
             continue
-        if rt is None:
-            rt = round(v10 / v2, 4)
+
+        # محاسبه مستقیم نسبت 10Y / 2Y بدون وابستگی به متن ستون وضعیت
+        rt = round(v10 / v2, 4)
 
         labels.append(ts)
         y10_vals.append(v10)
