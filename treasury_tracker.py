@@ -238,13 +238,20 @@ def update_excel(
     return spread, ratio, status, (not is_duplicate)
 
 
+def _is_valid_date_str(val) -> bool:
+    if not val:
+        return False
+    s = str(val).strip()
+    return bool(re.match(r"^\d{4}-\d{2}-\d{2}", s))
+
+
 def generate_chart(path: str, output_img: str) -> str | None:
-    """تولید نمودار زوم‌شده نسبت 10Y/2Y و بازده‌ها برای نمایش واضح تغییرات."""
+    """تولید نمودار زوم‌شده نسبت 10Y/2Y و بازده‌ها فقط از ردیف‌های داده‌ای معتبر."""
     if not os.path.exists(path):
         return None
 
     wb = openpyxl.load_workbook(path, data_only=True)
-    ws = wb.active
+    ws = wb["Treasury_Dashboard"] if "Treasury_Dashboard" in wb.sheetnames else wb.active
 
     labels = []
     y10_vals = []
@@ -252,19 +259,26 @@ def generate_chart(path: str, output_img: str) -> str | None:
     ratio_vals = []
 
     for row in ws.iter_rows(min_row=2, values_only=True):
-        if not row or len(row) < 6:
+        if not row or len(row) < 7:
             continue
-        ts = str(row[0] or "")[:16]
+        # فقط ردیف‌هایی که Timestamp معتبر دارند (حذف ردیف‌های راهنمای متنی)
+        if not _is_valid_date_str(row[0]):
+            continue
+
+        ts = str(row[0]).strip()[:16]
         v10 = _parse_float(row[2])
         v2 = _parse_float(row[3])
-        rt = _parse_float(row[5])
-        if rt is None and v10 is not None and v2 is not None and v2 != 0:
+        rt = _parse_float(row[6])
+
+        if v10 is None or v2 is None or v2 == 0:
+            continue
+        if rt is None:
             rt = round(v10 / v2, 4)
-        if v10 is not None and v2 is not None and rt is not None:
-            labels.append(ts)
-            y10_vals.append(v10)
-            y2_vals.append(v2)
-            ratio_vals.append(rt)
+
+        labels.append(ts)
+        y10_vals.append(v10)
+        y2_vals.append(v2)
+        ratio_vals.append(rt)
 
     if not labels:
         return None
@@ -280,7 +294,7 @@ def generate_chart(path: str, output_img: str) -> str | None:
     ax1.plot(labels, ratio_vals, marker="o", markersize=4, color="#1D4ED8", linewidth=2, label="Ratio 10Y / 2Y")
 
     r_min, r_max = min(ratio_vals), max(ratio_vals)
-    r_pad = max((r_max - r_min) * 0.25, 0.01)
+    r_pad = max((r_max - r_min) * 0.25, 0.005)
     y1_low, y1_high = r_min - r_pad, r_max + r_pad
     if y1_low <= 1.0 <= y1_high:
         ax1.axhline(1.0, color="#D92D20", linestyle="--", linewidth=1.6, label="Threshold = 1.00")
@@ -292,7 +306,6 @@ def generate_chart(path: str, output_img: str) -> str | None:
     if red_x:
         ax1.scatter(red_x, red_y, color="#D92D20", s=55, zorder=5, label="Below 1.00 (Red Alert)")
 
-    # نمایش عدد دقیق روی آخرین نقطه
     ax1.annotate(
         f"{ratio_vals[-1]:.4f}",
         xy=(len(labels) - 1, ratio_vals[-1]),
@@ -315,7 +328,7 @@ def generate_chart(path: str, output_img: str) -> str | None:
 
     y_all = y10_vals + y2_vals
     y_min, y_max = min(y_all), max(y_all)
-    y_pad = max((y_max - y_min) * 0.25, 0.05)
+    y_pad = max((y_max - y_min) * 0.25, 0.03)
     ax2.set_ylim(y_min - y_pad, y_max + y_pad)
     ax2.yaxis.set_major_formatter(plt.FormatStrFormatter("%.2f%%"))
 
