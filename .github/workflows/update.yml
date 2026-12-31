@@ -3,7 +3,7 @@ name: Daily Gold FX Ratio & Telegram Report
 on:
   schedule:
     # اجرا روزی دوبار: 06:30 UTC و 14:30 UTC
-    - cron: '30 6,18 * * *'
+    - cron: '30 6 * * *'
   workflow_dispatch:
 
 permissions:
