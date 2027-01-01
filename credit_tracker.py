@@ -79,8 +79,16 @@ def merge_hybrid_data() -> tuple[pd.DataFrame, list[str]]:
         else:
             fetched[code] = s
 
-    fred_df = pd.DataFrame(fetched).reset_index().rename(columns={"index": "Date"})
-    fred_df["Date"] = pd.to_datetime(fred_df["Date"], errors="coerce")
+        fred_df = pd.DataFrame(fetched)
+    fred_df.index = pd.to_datetime(fred_df.index, errors="coerce")
+    fred_df.index.name = "Date"
+    fred_df = fred_df.reset_index()
+
+    if seed_df.empty:
+        combined = fred_df
+    else:
+        combined = pd.concat([seed_df, fred_df], ignore_index=True)
+
 
     combined = pd.concat([seed_df, fred_df], ignore_index=True)
     combined = (
